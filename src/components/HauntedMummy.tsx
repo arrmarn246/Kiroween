@@ -1,223 +1,270 @@
 /**
- * A haunted, hovering mummy drawn in a 340x620 box (viewBox starts at x=-20 so the reaching hand fits).
+ * Front-facing, symmetrical, full-body anatomical skeleton in a 300x580 box. (The file and component
+ * keep their old "HauntedMummy" name so existing imports do not change.)
  *
- * Craft notes:
- *  - Linen bandages are layered, overlapping strips in three tones, each with a shadow line where it
- *    overlaps the next and a faint highlight edge. Every body part wraps at its own angle.
- *  - Crossed chest straps, torn gaps showing darkness, a wrapped waist, and two separate wrapped legs
- *    with banded knees, ankles and feet.
- *  - Loose cloth strips float off the elbows, shoulder, hood and legs and wave at different speeds.
- *  - A dark draped hood with a shadowed brow hides the upper face. Two ruby eyes burn from the shadow.
- *  - Dark-crimson light on the left edge and violet on the right, plus a soft violet aura.
- *  - The whole figure hovers and sways, and the head tilts. Decorative only (no pointer events).
+ * Anatomy, top to bottom: skull with hollow orbits, inverted-heart nasal cavity, cheekbones and
+ * straight teeth rows; cervical spine; collarbones; sternum with five pairs of curved ribs;
+ * lumbar vertebrae; pelvis with hip sockets; humerus, radius and ulna, hands with fingers and thumb
+ * hanging at the sides; femurs, kneecaps, tibia and fibula; ankles and feet with toes.
+ *
+ * How the linework stays clean: every bone is a simple shape described once. The whole skeleton is
+ * painted in two passes: first all shapes grown by 3px in dark ink (one merged silhouette), then all
+ * shapes in bone colour on top. Bones that touch therefore merge with no crossing or doubled lines.
+ * Shading is a third pass clipped to the bones with a mask, so it never leaves a bone.
+ *
+ * Palette: bone #E8D5B7, shade #CBB18C, outline #2A1F1D.
+ * Motion: the figure floats (parent animation) and breathes (a tiny uniform scale, defined below).
+ * Decorative only: pointer events are disabled by the parent layer.
  */
 
-// ---- silhouettes (shared by the clip paths, the rim outline and the shading) ----
-const FACE_D = 'M124 92C136 82 184 82 196 92 204 112 196 140 160 146 124 140 116 112 124 92Z'
-const TORSO_D = 'M92 170C118 150 202 150 228 170L238 270C232 330 214 370 206 420L114 420C106 370 88 330 82 270Z'
-const LARM_D = 'M98 172C70 176 44 196 24 232L8 262 36 276 56 248C76 226 94 214 112 210Z'
-const RARM_D = 'M222 176C244 200 246 240 226 276L188 300 176 280 208 256C216 236 212 214 204 200Z'
-// Two separate wrapped legs (left, then right) with ankles and feet; a small gap at the crotch.
-const LOWER_D =
-  'M114 416 156 416 154 480 150 548 150 570 154 586 92 586 90 572 118 560 120 548 116 480Z' +
-  'M206 416 164 416 166 480 170 548 170 570 166 586 228 586 230 572 202 560 200 548 204 480Z'
-const HOOD_D = 'M104 116C98 50 132 18 160 18 190 18 224 50 216 116 212 140 204 154 196 164L124 164C116 154 108 140 104 116Z'
+const BONE = '#E8D5B7'
+const SHADE = '#CBB18C'
+const INK = '#2A1F1D'
+const OUTLINE = 3
 
-const TONES = ['#d6cdb2', '#c0b698', '#aa9f82']
+type Part =
+  | { k: 'line'; d: string; w: number }
+  | { k: 'dot'; x: number; y: number; r: number }
+  | { k: 'ell'; x: number; y: number; rx: number; ry: number; rot?: number }
+  | { k: 'rect'; x: number; y: number; w: number; h: number; r: number }
 
-/** Overlapping bandage strips rotated about (cx, cy) and clipped to one body part. */
-function Wraps({
-  clip, angle, cx, cy, radius, step = 13,
-}: {
-  clip: string
-  angle: number
-  cx: number
-  cy: number
-  radius: number
-  step?: number
-}) {
-  const rows = []
-  for (let y = cy - radius, i = 0; y < cy + radius; y += step, i++) {
-    // small per-strip tilt so the bands do not look machine-made
-    const tilt = ((i * 7) % 5) - 2
-    rows.push(
-      <g key={i} transform={`rotate(${angle + tilt} ${cx} ${cy})`}>
-        <rect x={-120} y={y} width={560} height={step + 3} fill={TONES[i % 3]} />
-        <rect x={-120} y={y + step - 1} width={560} height="3" fill="rgba(20,12,6,0.5)" />
-        <rect x={-120} y={y} width={560} height="1.2" fill="rgba(255,255,255,0.2)" />
-      </g>,
+/** Every bone in the skeleton. Left and right sides are generated from one description (mirrored). */
+function buildParts(): Part[] {
+  const p: Part[] = []
+
+  // skull: cranium, cheeks with cheekbone bumps, upper jaw, lower jaw
+  p.push(
+    { k: 'ell', x: 150, y: 44, rx: 34, ry: 34 },
+    { k: 'ell', x: 150, y: 62, rx: 31, ry: 18 },
+    { k: 'dot', x: 121, y: 64, r: 6 },
+    { k: 'dot', x: 179, y: 64, r: 6 },
+    { k: 'rect', x: 128, y: 68, w: 44, h: 16, r: 5 },
+    { k: 'rect', x: 126, y: 82, w: 48, h: 24, r: 9 },
+  )
+
+  // cervical spine: three small vertebrae with even gaps
+  for (const c of [118, 129, 140]) p.push({ k: 'rect', x: 144, y: c - 3.5, w: 12, h: 7, r: 3 })
+
+  // collarbones, sternum, shoulder joints
+  p.push(
+    { k: 'line', d: 'M150 156Q126 146 100 152', w: 7 },
+    { k: 'line', d: 'M150 156Q174 146 200 152', w: 7 },
+    { k: 'line', d: 'M150 160V244', w: 12 },
+    { k: 'dot', x: 92, y: 152, r: 8 },
+    { k: 'dot', x: 208, y: 152, r: 8 },
+  )
+
+  // ribs: five evenly spaced pairs, shorter at the top and bottom
+  const ribs = [
+    { y: 166, R: 34 },
+    { y: 185, R: 46 },
+    { y: 204, R: 46 },
+    { y: 223, R: 46 },
+    { y: 242, R: 34 },
+  ]
+  for (const { y, R } of ribs) {
+    p.push(
+      { k: 'line', d: `M156 ${y}Q${150 + R + 5} ${y - 6} ${150 + R} ${y + 16}`, w: 7 },
+      { k: 'line', d: `M144 ${y}Q${150 - R - 5} ${y - 6} ${150 - R} ${y + 16}`, w: 7 },
     )
   }
-  return <g clipPath={`url(#${clip})`}>{rows}</g>
+
+  // lumbar vertebrae: five blocks, slightly wider going down
+  ;[264, 276, 288, 300, 312].forEach((c, i) => {
+    const w = 16 + i
+    p.push({ k: 'rect', x: 150 - w / 2, y: c - 4.5, w, h: 9, r: 3 })
+  })
+
+  // pelvis: iliac wings, sacrum, pubic arch, ischium
+  p.push(
+    { k: 'ell', x: 120, y: 330, rx: 28, ry: 22, rot: 25 },
+    { k: 'ell', x: 180, y: 330, rx: 28, ry: 22, rot: -25 },
+    { k: 'ell', x: 150, y: 336, rx: 13, ry: 24 },
+    { k: 'ell', x: 150, y: 368, rx: 24, ry: 8 },
+    { k: 'ell', x: 130, y: 358, rx: 8, ry: 15, rot: -20 },
+    { k: 'ell', x: 170, y: 358, rx: 8, ry: 15, rot: 20 },
+  )
+
+  // arms and legs, mirrored
+  for (const s of [1, -1]) {
+    const X = (x: number) => (s === 1 ? x : 300 - x)
+
+    // arm: humerus, elbow, radius and ulna, wrist, palm, four fingers, thumb (palm forward, thumb out)
+    p.push(
+      { k: 'line', d: `M${X(92)} 158L${X(78)} 226`, w: 11 },
+      { k: 'dot', x: X(77), y: 230, r: 8 },
+      { k: 'line', d: `M${X(73)} 236L${X(66)} 296`, w: 4 },
+      { k: 'line', d: `M${X(81)} 236L${X(74)} 296`, w: 4 },
+      { k: 'ell', x: X(70), y: 302, rx: 10, ry: 5 },
+      { k: 'ell', x: X(70), y: 313, rx: 11, ry: 8 },
+      { k: 'line', d: `M${X(63)} 320V344`, w: 3.5 },
+      { k: 'line', d: `M${X(69)} 320V347`, w: 3.5 },
+      { k: 'line', d: `M${X(75)} 320V345`, w: 3.5 },
+      { k: 'line', d: `M${X(81)} 320V339`, w: 3.5 },
+      { k: 'line', d: `M${X(58)} 308L${X(50)} 326`, w: 4.5 },
+    )
+
+    // leg: femoral head and trochanter, femur, condyles, tibial plateau, tibia (medial), fibula (lateral),
+    // ankle bones, foot and toes (big toe on the inside)
+    p.push(
+      { k: 'dot', x: X(118), y: 380, r: 9 },
+      { k: 'dot', x: X(108), y: 390, r: 6 },
+      { k: 'line', d: `M${X(118)} 386L${X(126)} 448`, w: 11 },
+      { k: 'dot', x: X(126), y: 452, r: 10 },
+      { k: 'dot', x: X(126), y: 466, r: 9 },
+      { k: 'line', d: `M${X(130)} 470L${X(131)} 538`, w: 9 },
+      { k: 'line', d: `M${X(119)} 468L${X(120)} 534`, w: 5 },
+      { k: 'dot', x: X(131), y: 541, r: 6 },
+      { k: 'dot', x: X(120), y: 538, r: 4 },
+      { k: 'ell', x: X(126), y: 555, rx: 12, ry: 9 },
+      { k: 'dot', x: X(137), y: 571, r: 4 },
+      { k: 'dot', x: X(129), y: 571, r: 3 },
+      { k: 'dot', x: X(122), y: 570, r: 3 },
+      { k: 'dot', x: X(115), y: 569, r: 3 },
+    )
+  }
+
+  return p
 }
+
+const PARTS = buildParts()
+
+type Pass = 'ink' | 'bone' | 'white'
+
+/** Draw one bone. The ink pass grows every shape by OUTLINE px so the outline is one merged silhouette. */
+function Shape({ p, pass }: { p: Part; pass: Pass }) {
+  const e = pass === 'ink' ? OUTLINE : 0
+  const color = pass === 'ink' ? INK : pass === 'bone' ? BONE : '#ffffff'
+  switch (p.k) {
+    case 'line':
+      return <path d={p.d} fill="none" stroke={color} strokeWidth={p.w + e * 2} strokeLinecap="round" strokeLinejoin="round" />
+    case 'dot':
+      return <circle cx={p.x} cy={p.y} r={p.r + e} fill={color} />
+    case 'ell':
+      return (
+        <ellipse
+          cx={p.x}
+          cy={p.y}
+          rx={p.rx + e}
+          ry={p.ry + e}
+          fill={color}
+          transform={p.rot ? `rotate(${p.rot} ${p.x} ${p.y})` : undefined}
+        />
+      )
+    case 'rect':
+      return <rect x={p.x - e} y={p.y - e} width={p.w + e * 2} height={p.h + e * 2} rx={p.r + e} fill={color} />
+    default:
+      return null
+  }
+}
+
+/** A narrow shade shape pushed toward the outer edge of its bone. It is masked to the bone, so it never spills. */
+function ShadeShape({ p }: { p: Part }) {
+  switch (p.k) {
+    case 'line': {
+      const m = /M\s*(-?\d+(?:\.\d+)?)/.exec(p.d)
+      const dir = m && Number(m[1]) < 150 ? -1 : 1
+      return <path d={p.d} transform={`translate(${dir * p.w * 0.22} 0)`} fill="none" stroke={SHADE} strokeWidth={p.w * 0.5} strokeLinecap="round" strokeLinejoin="round" />
+    }
+    case 'dot': {
+      const dir = p.x < 150 ? -1 : 1
+      return <circle cx={p.x + dir * p.r * 0.3} cy={p.y} r={p.r * 0.7} fill={SHADE} />
+    }
+    case 'ell': {
+      const dir = p.x < 150 ? -1 : 1
+      return (
+        <ellipse
+          cx={p.x + dir * p.rx * 0.3}
+          cy={p.y}
+          rx={p.rx * 0.7}
+          ry={p.ry * 0.9}
+          fill={SHADE}
+          transform={p.rot ? `rotate(${p.rot} ${p.x} ${p.y})` : undefined}
+        />
+      )
+    }
+    case 'rect': {
+      const dir = p.x + p.w / 2 < 150 ? -1 : 1
+      return <rect x={dir > 0 ? p.x + p.w * 0.5 : p.x} y={p.y} width={p.w * 0.5} height={p.h} rx={p.r} fill={SHADE} />
+    }
+    default:
+      return null
+  }
+}
+
+// tooth boundaries inside the teeth block (x 134..166)
+const TOOTH_X = [139, 145, 150, 155, 161]
 
 export default function HauntedMummy({ className }: { className: string }) {
   return (
     <svg
-      viewBox="-20 0 340 620"
+      viewBox="0 0 300 580"
       className={`animate-mummy-sway absolute ${className}`}
-      style={{ transformOrigin: '50% 100%', filter: 'drop-shadow(0 0 16px rgba(139,92,246,0.35))' }}
+      style={{ transformOrigin: '50% 100%', filter: 'drop-shadow(0 0 12px rgba(139,92,246,0.3))' }}
     >
       <defs>
-        <clipPath id="mm-face"><path d={FACE_D} /></clipPath>
-        <clipPath id="mm-torso"><path d={TORSO_D} /></clipPath>
-        <clipPath id="mm-larm"><path d={LARM_D} /></clipPath>
-        <clipPath id="mm-rarm"><path d={RARM_D} /></clipPath>
-        <clipPath id="mm-lower"><path d={LOWER_D} /></clipPath>
-        <clipPath id="mm-all">
-          <path d={FACE_D} />
-          <path d={TORSO_D} />
-          <path d={LARM_D} />
-          <path d={RARM_D} />
-          <path d={LOWER_D} />
-        </clipPath>
-
-        {/* crimson light from the left, violet from the right */}
-        <linearGradient id="mm-rim" x1="-20" y1="0" x2="320" y2="0" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="rgba(153,0,0,0.5)" />
-          <stop offset="30%" stopColor="rgba(0,0,0,0)" />
-          <stop offset="62%" stopColor="rgba(0,0,0,0.15)" />
-          <stop offset="100%" stopColor="rgba(40,16,90,0.75)" />
-        </linearGradient>
-        <linearGradient id="mm-vfade" x1="0" y1="140" x2="0" y2="600" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="rgba(8,5,14,0)" />
-          <stop offset="70%" stopColor="rgba(8,5,14,0.45)" />
-          <stop offset="100%" stopColor="rgba(8,5,14,0.85)" />
-        </linearGradient>
-        <linearGradient id="mm-rimstroke" x1="-20" y1="0" x2="320" y2="0" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#990000" />
-          <stop offset="100%" stopColor="#8b5cf6" />
-        </linearGradient>
-        <linearGradient id="mm-hood" x1="0" y1="18" x2="0" y2="170" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#2a1d38" />
-          <stop offset="100%" stopColor="#0b0812" />
-        </linearGradient>
-        <linearGradient id="mm-brow" x1="0" y1="82" x2="0" y2="146" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="rgba(4,2,8,0.98)" />
-          <stop offset="55%" stopColor="rgba(4,2,8,0.85)" />
-          <stop offset="100%" stopColor="rgba(4,2,8,0.3)" />
-        </linearGradient>
-        <radialGradient id="mm-eye" cx="50%" cy="50%" r="60%">
-          <stop offset="0%" stopColor="#fff1f2" />
-          <stop offset="30%" stopColor="#f87171" />
-          <stop offset="65%" stopColor="#dc2626" />
-          <stop offset="100%" stopColor="#7f0000" />
+        {/* gentle breathing: a tiny uniform scale, so no line is ever distorted */}
+        <style>{`@keyframes hm-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.012); } }`}</style>
+        <radialGradient id="hm-aura" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="rgba(139,92,246,0.2)" />
+          <stop offset="100%" stopColor="rgba(139,92,246,0)" />
         </radialGradient>
-        <radialGradient id="mm-aura" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="rgba(139,92,246,0.24)" />
-          <stop offset="60%" stopColor="rgba(120,0,40,0.10)" />
-          <stop offset="100%" stopColor="rgba(0,0,0,0)" />
-        </radialGradient>
+        <mask id="hm-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="300" height="580">
+          {PARTS.map((p, i) => (
+            <Shape key={i} p={p} pass="white" />
+          ))}
+        </mask>
       </defs>
 
-      {/* aura and ground mist: the figure hovers, so there is no floor shadow */}
-      <ellipse cx="160" cy="320" rx="190" ry="310" fill="url(#mm-aura)" />
-      <ellipse cx="160" cy="606" rx="110" ry="14" fill="rgba(139,92,246,0.18)" style={{ filter: 'blur(6px)' }} />
+      {/* soft aura and mist; the skeleton floats, so there is no floor shadow */}
+      <ellipse cx="150" cy="290" rx="150" ry="280" fill="url(#hm-aura)" />
+      <ellipse cx="150" cy="570" rx="90" ry="8" fill="rgba(139,92,246,0.18)" style={{ filter: 'blur(6px)' }} />
 
-      {/* far strips drifting behind the body */}
-      <g fill="#a89e82" stroke="rgba(0,0,0,0.45)" strokeWidth="0.8" opacity="0.85">
-        <path className="animate-cloth" style={{ transformOrigin: '52px 226px' }} d="M52 226C30 250 40 290 14 330 36 326 54 300 62 270 66 252 60 238 52 226Z" />
-        <path className="animate-cloth" style={{ transformOrigin: '230px 190px', animationDelay: '-1.5s' }} d="M230 190C264 210 268 252 296 276 266 272 246 252 238 226Z" />
-        <path className="animate-cloth" style={{ transformOrigin: '200px 80px', animationDelay: '-0.8s' }} d="M204 72C234 60 256 80 280 66 266 94 232 102 206 94Z" />
-      </g>
+      <g style={{ transformOrigin: '150px 580px', animation: 'hm-breathe 5s ease-in-out infinite' }}>
+        {/* dark chest cavity behind the ribs, so the spaces between them read clearly */}
+        <ellipse cx="150" cy="206" rx="50" ry="58" fill={INK} />
 
-      {/* wrapped limbs, torso and shroud: each part wraps at its own angle */}
-      <Wraps clip="mm-lower" angle={14} cx={160} cy={500} radius={110} step={12} />
-      {/* thicker bands at the knees and ankles, plus toe wraps, so the legs read clearly */}
-      <g clipPath="url(#mm-lower)" stroke="rgba(20,12,6,0.55)" strokeWidth="1">
-        <rect x="90" y="470" width="150" height="14" fill="#dcd3b8" />
-        <rect x="90" y="540" width="150" height="14" fill="#cdc3a4" />
-        <rect x="90" y="470" width="150" height="3" fill="rgba(0,0,0,0.25)" stroke="none" />
-        <rect x="90" y="540" width="150" height="3" fill="rgba(0,0,0,0.25)" stroke="none" />
-        <path d="M96 574 120 568M224 574 200 568" fill="none" strokeWidth="2" />
-      </g>
-      <Wraps clip="mm-torso" angle={-16} cx={160} cy={290} radius={170} />
-      <Wraps clip="mm-larm" angle={-55} cx={60} cy={225} radius={110} step={11} />
-      <Wraps clip="mm-rarm" angle={50} cx={210} cy={240} radius={110} step={11} />
-
-      {/* crossed chest straps, torn gaps and blood stains, all clipped to the torso */}
-      <g clipPath="url(#mm-torso)">
-        <rect x="100" y="396" width="130" height="24" fill="#cdc3a4" stroke="rgba(20,12,6,0.55)" strokeWidth="1" />
-        <path d="M92 188 232 262 226 284 86 210Z" fill="#dcd3b8" stroke="rgba(20,12,6,0.55)" strokeWidth="1" />
-        <path d="M228 184 96 262 102 284 234 206Z" fill="#cdc3a4" stroke="rgba(20,12,6,0.55)" strokeWidth="1" />
-        <path d="M92 210 232 284M96 262 228 206" stroke="rgba(255,255,255,0.18)" strokeWidth="1" />
-        <path d="M128 318 146 306 156 326 142 340 124 336Z" fill="rgba(5,3,10,0.85)" stroke="rgba(0,0,0,0.6)" />
-        <path d="M184 340 200 332 206 352 190 362Z" fill="rgba(5,3,10,0.85)" stroke="rgba(0,0,0,0.6)" />
-        <path d="M112 232 126 226 130 244 114 250Z" fill="rgba(5,3,10,0.8)" />
-        <g fill="#990000" opacity="0.75">
-          <ellipse cx="146" cy="218" rx="10" ry="15" />
-          <path d="M141 230q4 22 0 38 8-10 6-38Z" />
-          <ellipse cx="190" cy="372" rx="8" ry="12" />
+        {/* outline pass: every bone grown by 3px in ink (one merged silhouette) */}
+        <g>
+          {PARTS.map((p, i) => (
+            <Shape key={i} p={p} pass="ink" />
+          ))}
         </g>
-      </g>
-
-      {/* limb details: reaching hand with wrapped fingers, and the hand on the chest */}
-      <g fill="none" strokeLinecap="round">
-        <g stroke="#2a2216" strokeWidth="9">
-          <path d="M12 268 -6 292M22 272 10 302M34 275 28 304M45 272 50 298" />
+        {/* bone pass */}
+        <g>
+          {PARTS.map((p, i) => (
+            <Shape key={i} p={p} pass="bone" />
+          ))}
         </g>
-        <g stroke="#c0b698" strokeWidth="6.5">
-          <path d="M12 268 -6 292M22 272 10 302M34 275 28 304M45 272 50 298" />
-        </g>
-      </g>
-      <circle cx="182" cy="292" r="14" fill="#c0b698" stroke="rgba(20,12,6,0.6)" strokeWidth="1.2" />
-      <path d="M170 288 194 296M171 296 193 288" stroke="rgba(20,12,6,0.5)" strokeWidth="1.2" />
-
-      {/* lighting and depth over every wrapped part */}
-      <g clipPath="url(#mm-all)">
-        <rect x="-20" y="0" width="340" height="620" fill="url(#mm-rim)" />
-        <rect x="-20" y="0" width="340" height="620" fill="url(#mm-vfade)" />
-        <ellipse cx="160" cy="166" rx="48" ry="14" fill="rgba(0,0,0,0.5)" style={{ filter: 'blur(3px)' }} />
-        <ellipse cx="108" cy="214" rx="14" ry="20" fill="rgba(0,0,0,0.4)" style={{ filter: 'blur(4px)' }} />
-      </g>
-
-      {/* loose bandage ends hanging off a knee and an ankle */}
-      <g fill="#b7ad90" stroke="rgba(0,0,0,0.45)" strokeWidth="0.8">
-        <path className="animate-cloth" style={{ transformOrigin: '118px 478px' }} d="M118 478C102 500 110 530 92 554 114 546 128 520 124 494Z" />
-        <path className="animate-cloth" style={{ transformOrigin: '203px 546px', animationDelay: '-2s' }} d="M203 546C220 560 214 582 234 598 208 594 198 576 200 558Z" />
-      </g>
-
-      {/* head tilts around the neck: wrapped face in shadow, draped hood, ruby eyes */}
-      <g className="animate-mummy-head" style={{ transformOrigin: '160px 150px' }}>
-        {/* cloak draped over the shoulders */}
-        <g fill="url(#mm-hood)" stroke="rgba(139,92,246,0.35)" strokeWidth="1">
-          <path d="M104 116C88 140 78 162 84 190L106 176Z" />
-          <path d="M216 116C232 140 242 162 236 190L214 176Z" />
-        </g>
-        <path d={HOOD_D} fill="url(#mm-hood)" />
-        {/* hood folds */}
-        <g fill="none" strokeLinecap="round">
-          <path d="M132 30C124 68 120 108 126 156M188 30C196 68 200 108 194 156M160 22C158 50 158 70 160 84" stroke="rgba(0,0,0,0.55)" strokeWidth="2" />
-          <path d="M142 30C136 64 134 100 138 150M180 34C186 66 188 100 184 148" stroke="rgba(139,92,246,0.28)" strokeWidth="1.2" />
+        {/* subtle shading, clipped to the bones */}
+        <g mask="url(#hm-mask)">
+          {PARTS.map((p, i) => (
+            <ShadeShape key={i} p={p} />
+          ))}
         </g>
 
-        {/* wrapped face inside the opening, drowned in a shadowed brow */}
-        <path d={FACE_D} fill="#c9bfa2" />
-        <Wraps clip="mm-face" angle={-24} cx={160} cy={116} radius={60} step={10} />
-        <path d={FACE_D} fill="url(#mm-brow)" />
-        <path d={FACE_D} fill="url(#mm-rim)" opacity="0.7" />
-
-        {/* piercing ruby eyes */}
-        <g className="animate-eye-glow" style={{ filter: 'drop-shadow(0 0 5px #dc2626) drop-shadow(0 0 14px rgba(220,38,38,0.85))' }}>
-          <g className="animate-blink" style={{ transformBox: 'fill-box', transformOrigin: 'center' }}>
-            <ellipse cx="143" cy="108" rx="12" ry="5" fill="url(#mm-eye)" transform="rotate(14 143 108)" />
-            <ellipse cx="177" cy="108" rx="12" ry="5" fill="url(#mm-eye)" transform="rotate(-14 177 108)" />
-            <ellipse cx="143" cy="108" rx="4.5" ry="1.6" fill="#fff5f5" transform="rotate(14 143 108)" />
-            <ellipse cx="177" cy="108" rx="4.5" ry="1.6" fill="#fff5f5" transform="rotate(-14 177 108)" />
-          </g>
+        {/* hip sockets and kneecaps */}
+        <circle cx="124" cy="350" r="6" fill={INK} />
+        <circle cx="176" cy="350" r="6" fill={INK} />
+        <g fill={SHADE} stroke={INK} strokeOpacity="0.55" strokeWidth="1.2">
+          <ellipse cx="126" cy="457" rx="7" ry="8" />
+          <ellipse cx="174" cy="457" rx="7" ry="8" />
         </g>
 
-        {/* brow ridge shadow line and hood rim */}
-        <path d="M122 96C138 84 182 84 198 96" fill="none" stroke="rgba(0,0,0,0.8)" strokeWidth="4" strokeLinecap="round" />
-        <path d={HOOD_D} fill="none" stroke="url(#mm-rimstroke)" strokeWidth="1.6" />
-      </g>
-
-      {/* rim outline: dark crimson on the left, violet on the right */}
-      <g fill="none" stroke="url(#mm-rimstroke)" strokeWidth="1.6" strokeLinejoin="round" opacity="0.9">
-        <path d={TORSO_D} />
-        <path d={LARM_D} />
-        <path d={RARM_D} />
-        <path d={LOWER_D} />
+        {/* skull features: hollow orbits, nasal cavity, cheekbone lines, teeth */}
+        <ellipse cx="137" cy="50" rx="9" ry="10" fill={INK} />
+        <ellipse cx="163" cy="50" rx="9" ry="10" fill={INK} />
+        <path d="M150 58Q144 67 144 72Q147 71 150 73Q153 71 156 72Q156 67 150 58Z" fill={INK} />
+        <g fill="none" stroke={INK} strokeLinecap="round">
+          <path d="M123 62Q127 71 135 72M177 62Q173 71 165 72" strokeWidth="2" />
+          {/* teeth block: neutral straight mouth line with vertical tooth lines above and below */}
+          <rect x="134" y="78" width="32" height="16" strokeWidth="1.5" />
+          <path d="M134 86H166" strokeWidth="2.5" />
+          {/* upper teeth hang from the mouth line; lower teeth are offset half a tooth so no line crosses it */}
+          {TOOTH_X.map((x) => (
+            <path key={x} d={`M${x} 78V86M${x + 2.5} 86V94`} strokeWidth="1.5" />
+          ))}
+        </g>
       </g>
     </svg>
   )
